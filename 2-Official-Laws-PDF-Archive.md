@@ -1,46 +1,34 @@
-# 2. Official Moroccan Laws PDF Archive
+# Official laws corpus
 
-## 2.1 Overview & SGG Provenance
+All text comes from [adala.justice.gov.ma](https://adala.justice.gov.ma), the Ministry of Justice portal.
 
-Under Moroccan constitutional law, statutory texts acquire binding legal force upon publication in the **Official Gazette (*Bulletin Officiel* — الجrيدة الرسمية)**, published by the **Secrétariat Général du Gouvernement (`sgg.gov.ma`)**.
+## Build steps
 
-The **Mizan Official Legal PDF Archive** (`src/download_laws.py`) is an automated, sovereign synchronization tool that downloads, verifies, and stores the official PDF issues of Moroccan legislation in both:
-1. **Édition Générale (Arabic):** The authoritative original Arabic enactment.
-2. **Édition de Traduction Officielle (French):** The official state French translation.
+| Step | Tool | Result |
+|---|---|---|
+| List the documents | `tools/crawl_adala.py` | `data/adala_catalog.json`, 8,226 documents |
+| Choose the laws | by hand | `data/core_laws.json`, 50 laws |
+| Download them | `tools/download_core.py` | `data/adala_cache/` (not committed) |
+| Cut into articles and index | `tools/build_corpus.py` | `data/corpus.sqlite` (22 MB), `data/corpus_report.json` |
 
-## 2.2 Catalog of Synchronized Moroccan Codes (24 Official PDFs / 83.5 MB)
+## Reading Arabic PDFs
 
-All files are stored in `data/laws_pdf/ar/` and `data/laws_pdf/fr/`:
+The stored text of these PDFs is in a broken order: "المادة" can arrive as "ملا ادة", and "الله" as "هللا". `src/pdf_articles.py` rebuilds each line from where the glyphs sit on the page:
 
-| Law Code | Law Number | Royal Dahir | Arabic Edition (SGG) | French Translation (SGG) |
-|:---|:---|:---|:---|:---|
-| **Code de la Famille (Moudawana)** | Loi n° 70-03 | Dahir 1-04-22 (3 fév 2004) | `BO 5184` (1.61 MB) | `BO 5184` (5.48 MB) |
-| **Code du Travail** | Loi n° 65-99 | Dahir 1-03-194 (11 sept 2003) | `BO 5167` (5.82 MB) | `BO 5210` (10.67 MB) |
-| **Code de la Route** | Loi n° 52-05 | Dahir 1-10-07 (11 fév 2010) | `BO 5878` (5.05 MB) | `BO 5888` (3.33 MB) |
-| **Réforme Code de la Route** | Loi n° 116-14 | Dahir 1-16-106 (17 août 2016) | `BO 6496` (2.49 MB) | `BO 6496` (1.72 MB) |
-| **Code de Commerce** | Loi n° 15-95 | Dahir 1-96-83 (1er août 1996) | `BO 4418` (2.82 MB) | `BO 4482` (3.53 MB) |
-| **Sociétés Anonymes (SA)** | Loi n° 17-95 | Dahir 1-96-124 (30 août 1996) | `BO 4422` (2.82 MB) | `BO 4418` (6.57 MB) |
-| **Données Personnelles (CNDP)** | Loi n° 09-08 | Dahir 1-09-15 (18 fév 2009) | `BO 5711` (0.50 MB) | `BO 5744` (4.95 MB) |
-| **Baux d'Habitation** | Loi n° 67-12 | Dahir 1-13-111 (19 nov 2013) | `BO 6208` (1.15 MB) | `BO 6240` (4.84 MB) |
-| **Code des Droits Réels** | Loi n° 39-08 | Dahir 1-11-178 (22 nov 2011) | `BO 5998` (2.93 MB) | `BO 6022` (3.21 MB) |
-| **Protection Consommateur** | Loi n° 31-08 | Dahir 1-11-03 (18 fév 2011) | `BO 5932` (2.12 MB) | `BO 5932` (3.72 MB) |
-| **Violences Faites aux Femmes** | Loi n° 103-13 | Dahir 1-18-19 (22 fév 2018) | `BO 6655` (3.34 MB) | `BO 6706` (3.52 MB) |
-| **Sociétés Commerciales & SAS** | Loi n° 19-20 | Dahir 1-21-75 (14 juil 2021) | `BO 6975` (0.67 MB) | `BO 7010` (0.67 MB) |
+- Letters are read right to left by position. Number and Latin runs are turned back.
+- A ligature's zero-width letters attach to their real glyph.
+- A gap wider than 11% of the font size is a word gap. Stored spaces are ignored.
+- Fake bold, which prints each letter twice, is reduced to one.
+- Small print at the foot of a page is a footnote and stays out of the article.
 
-## 2.3 Automated Sync & Verification Script
+## Finding articles
 
-To re-synchronize or update the archive at any time:
-```bash
-python src/download_laws.py
-```
-This utility:
-- Verifies SSL certificates with resilient fallback.
-- Detects existing cached files (`>10 KB`) to prevent redundant bandwidth consumption.
-- Generates `data/laws_pdf/manifest.json` indexing file sizes, checksums, and publication metadata.
+- A law numbers its articles one way. When it also quotes another code, the marker that gives the fuller, gap-free run is the law's own.
+- A heading must look like one: "الفصل 486." wrapped from "... الفقرة الأولى من" is a reference, not a new article.
+- The longest run of rising numbers is kept, with steps of at most 60.
 
-## 2.4 HTTP API Access
+## Known limits
 
-The full-stack web server exposes:
-- **`GET /api/laws-pdf`**: Returns the complete JSON manifest of available laws.
-- **`GET /data/laws_pdf/ar/{filename}`**: Streams the Arabic edition PDF directly with correct `Content-Type: application/pdf` and cache headers.
-- **`GET /data/laws_pdf/fr/{filename}`**: Streams the French edition PDF directly.
+- Gaps in numbering are listed per law in `data/corpus_report.json`. Many are repealed articles, but they have not all been checked by a person.
+- French versions can be much older than Arabic. The labour code's French is consolidated to October 2011, its Arabic to July 2026. The app shows both dates.
+- The General Tax Code is not on the portal as one document.
